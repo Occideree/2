@@ -1,57 +1,62 @@
 resource "proxmox_vm_qemu" "cloudinit-example" {
-  #vmid        = 100 Proxmox будет назначать следующий свободный номер
-  name        = "test-terraform0"
-  target_node = "pve"
-  agent       = 1
+  # Внутреннее имя ресурса для Terraform (не путать с именем ВМ в Proxmox)
+  
+  # vmid = 100 
+  # Порядковый номер ВМ. Закомментирован, чтобы Proxmox сам назначил следующий свободный ID
+  
+  name        = "test-terraform0"    # Имя виртуальной машины, которое будет видно в интерфейсе Proxmox
+  target_node = "pve"                # Имя физического сервера (ноды), где будет создана ВМ
+  agent       = 1                    # Включение QEMU Guest Agent (нужен для передачи IP и управления извне)
+  
   cpu { 
-    cores = 2
-    type  = "kvm64"
-      }
-  memory      = 512
+    cores = 2                        # Количество ядер процессора
+    type  = "kvm64"                  # Тип эмуляции процессора (наиболее совместимый режим)
+  }
+  
+  memory      = 512                  # Объем оперативной памяти в мегабайтах (RAM)
 
-  boot        = "order=scsi0" # has to be the same as the OS disk of the template
-  clone       = "web-server-01" # The name of the template
-  scsihw      = "virtio-scsi-single"
-  kvm = false
-  automatic_reboot = true
+  boot        = "order=scsi0"        # Приоритет загрузки: первым опрашивается системный диск scsi0
+  clone       = "web-server-01"      # Имя шаблона (Template) в Proxmox, на основе которого создается ВМ
+  scsihw      = "virtio-scsi-single" # Тип контроллера дисков (VirtIO обеспечивает лучшую скорость)
+  
+  kvm = false                        # Отключение аппаратного ускорения (важно, если Proxmox сам запущен в виртуалке)
+  automatic_reboot = true            # Разрешить Terraform перезагружать ВМ при изменении критических параметров
 
-  # Cloud-Init configuration
-  #cicustom   = "vendor=local:snippets/qemu-guest-agent.yml" # /var/lib/vz/snippets/qemu-guest-agent.yml
+  # Настройки Cloud-Init (автоматическая настройка ОС при первом запуске)
+  # cicustom = "..."                 # Путь к файлам-сниппетам (закомментировано, так как не используется)
 
-  nameserver = "1.1.1.1 8.8.8.8"
-  ipconfig0  = "ip=192.168.1.10/24,gw=192.168.1.1,ip6=dhcp"
+  nameserver = "1.1.1.1 8.8.8.8"     # Список DNS-серверов, которые будут прописаны внутри ОС
+  ipconfig0  = "ip=192.168.1.10/24,gw=192.168.1.1,ip6=dhcp" 
+  # Статический IP адрес для IPv4 и автоматическое получение (DHCP) для IPv6
 
-  ciuser     = "root"
-  cipassword = "Enter123!"
-  sshkeys    = var.ssh_key
+  ciuser     = "root"                # Логин стандартного пользователя, который будет создан в системе
+  cipassword = "Enter123!"           # Пароль для созданного пользователя
+  sshkeys    = var.ssh_key           # Добавление публичного SSH-ключа из переменной для входа без пароля
 
-
-
-
+  # Блок описания дисковой подсистемы
   disks {
     scsi {
       scsi0 {
-        # We have to specify the disk from our template, else Terraform will think it's not supposed to be there
         disk {
-          storage = "local-lvm"
-          # The size of the disk should be at least as big as the disk in the template. If it's smaller, the disk will be recreated
-          size    = "2G" 
+          storage = "local-lvm"      # Имя хранилища в Proxmox, где будет лежать системный диск
+          size    = "2G"             # Размер диска (должен быть не меньше, чем у диска в шаблоне)
         }
       }
     }
+    
     ide {
-      # Some images require a cloud-init disk on the IDE controller, others on the SCSI or SATA controller
       ide1 {
         cloudinit {
-          storage = "local-lvm"
+          storage = "local-lvm"      # Хранилище для виртуального CD-ROM с настройками Cloud-Init
         }
       }
     }
   }
 
+  # Настройка сетевого адаптера
   network {
-    id = 0
-    bridge = "vmbr0"
-    model  = "virtio"
+    id     = 0                       # Индекс сетевого интерфейса (eth0)
+    bridge = "vmbr0"                 # Имя сетевого моста в Proxmox (аналог виртуального свитча)
+    model  = "virtio"                # Драйвер сетевой карты (VirtIO - стандарт для Linux систем)
   }
 }
